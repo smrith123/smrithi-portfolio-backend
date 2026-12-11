@@ -1,7 +1,7 @@
 import { ApiError } from "../lib/ApiError.js";
 import { Media, type MediaKind } from "../models/Media.js";
 import { Section } from "../models/Section.js";
-import { deleteFile, saveFile } from "../lib/storage.js";
+import { deleteFile, findVideo, saveFile } from "../lib/storage.js";
 
 export function kindFor(mimeType: string): MediaKind {
   if (mimeType.startsWith("image/")) return "image";
@@ -21,6 +21,36 @@ export async function createMedia(file: Express.Multer.File, folder = "media", a
     originalName: file.originalname,
     mimeType: file.mimetype,
     size: file.size,
+    width: stored.width,
+    height: stored.height,
+    alt,
+    folder,
+  });
+}
+
+const VIDEO_MIME: Record<string, string> = { mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime" };
+
+/**
+ * Records a video the browser uploaded straight to Cloudinary. Nothing the browser says
+ * about the file is trusted: the URL, size and dimensions come from Cloudinary's own record.
+ */
+export async function registerVideo(publicId: string, originalName: string, folder: string, alt?: string) {
+  // A retried confirm (its first response lost) must not fail on the unique key.
+  const existing = await Media.findOne({ key: publicId }).lean();
+  if (existing) return existing;
+
+  const stored = await findVideo(publicId);
+  if (!stored) throw ApiError.notFound("Cloudinary has no video by that id. Upload it again.");
+  const mimeType = VIDEO_MIME[stored.format];
+  if (!mimeType) throw ApiError.badRequest(`Unsupported video format: ${stored.format}`);
+
+  return Media.create({
+    url: stored.url,
+    key: stored.key,
+    kind: "video",
+    originalName,
+    mimeType,
+    size: stored.bytes,
     width: stored.width,
     height: stored.height,
     alt,

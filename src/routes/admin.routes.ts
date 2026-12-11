@@ -42,6 +42,9 @@ adminRouter.put("/sections/:key", sections.update);
 
 adminRouter.get("/media", media.list);
 adminRouter.post("/media", limitUploadRequest, upload.array("files", 10), media.upload);
+// Videos skip the API: the browser uploads them to Cloudinary with this signature, then confirms.
+adminRouter.post("/media/sign", media.signVideo);
+adminRouter.post("/media/confirm", media.confirmVideo);
 adminRouter.patch("/media/:id", media.update);
 adminRouter.delete("/media/:id", media.remove);
 

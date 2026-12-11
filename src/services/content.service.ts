@@ -32,8 +32,7 @@ export async function updateSection(key: SectionKey, data: unknown, updatedBy?: 
     { data: parsed.data, updatedBy },
     { returnDocument: "after", upsert: true, setDefaultsOnInsert: true },
   ).lean();
-  await revalidateSite();
-  return doc!;
+  return { ...doc!, revalidated: await revalidateSite() };
 }
 
 async function dataFor(keys: readonly SectionKey[]) {

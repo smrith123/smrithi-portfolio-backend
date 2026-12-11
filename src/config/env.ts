@@ -43,7 +43,7 @@ const schema = z.object({
   /** Absolute base the API is reachable at; used for logging and links. */
   PUBLIC_API_URL: z.string().optional(),
 
-  /** Largest upload request. Cloudinary's free plan takes up to 100MB per video (10MB per image). */
+  /** Largest upload request through the API (images and PDFs; videos go straight to Cloudinary). */
   MAX_UPLOAD_MB: z.coerce.number().positive().default(100),
 
   /* ADMIN_EMAIL / ADMIN_PASSWORD / ADMIN_NAME are read in src/config/admin.ts,

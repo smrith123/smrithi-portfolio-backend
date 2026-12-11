@@ -40,10 +40,10 @@ re-run: existing sections are left alone unless you pass `-- --force`.
 | `FROM_NAME` | Service name in the startup log |
 | `CORS_ORIGIN` | The public site's and the admin's origins, exact, comma-separated (a trailing slash is tolerated). Required in production. Other origins get no CORS headers, so browsers block them |
 | `FRONTEND_URL`, `ADMIN_URL` | Informational only, not read by the API |
-| `FRONTEND_REVALIDATE_URL`, `REVALIDATE_SECRET` | The public site's `/api/revalidate` endpoint and the secret shared with it. After every section save the API calls it, so the next page view shows the change. Unset, the site falls back to its 10-second timer (and a change can take two refreshes) |
+| `FRONTEND_REVALIDATE_URL`, `REVALIDATE_SECRET` | The public site's `/api/revalidate` endpoint and the secret shared with it. After every admin change (section saves, uploads, deletes, edits) the API calls it, so the next page view shows the change, and the response says whether that worked (`revalidated`). Unset, the site falls back to its 10-second timer (and a change can take two refreshes); in production the API warns about this at startup |
 | `PUBLIC_API_URL` | Absolute URL the API is reachable at |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Media host. All three required — the server refuses to boot without them |
-| `MAX_UPLOAD_MB` | Largest upload request (all files together), default 100. Larger requests are refused before they are read. Cloudinary's free plan also caps images and PDFs at 10MB and video at 100MB |
+| `MAX_UPLOAD_MB` | Largest upload request through the API (images and PDFs, all files together), default 100. Larger requests are refused before they are read. Videos never pass through the API (see Media storage). Cloudinary's free plan also caps images and PDFs at 10MB and video at 100MB |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | The one admin account, overriding the development defaults in `src/config/admin.ts`. `ADMIN_PASSWORD` is **required in production**: the API refuses to start without it, so the live password is never in a committed file. Changing it signs out every session |
 
 ## Structure
@@ -99,10 +99,14 @@ Admin, bearer token required on all of them:
 | `GET` | `/api/admin/overview` | Dashboard counts and recent messages |
 | `GET` | `/api/admin/sections` | Every section and when it was last edited |
 | `GET` `PUT` | `/api/admin/sections/:key` | Read and replace one section |
-| `GET` `POST` | `/api/admin/media` | List and upload files |
+| `GET` `POST` | `/api/admin/media` | List, and upload images and PDFs |
+| `POST` | `/api/admin/media/sign` | A signed Cloudinary upload for one video (`filename`, `folder`) |
+| `POST` | `/api/admin/media/confirm` | Adds a video uploaded with that signature to the library (`publicId`, `originalName`, `folder`), after checking it with Cloudinary |
 | `PATCH` `DELETE` | `/api/admin/media/:id` | Alt text, delete |
 | `GET` | `/api/admin/submissions` | Filter by `status`, search with `q` |
 | `PATCH` `DELETE` | `/api/admin/submissions/:id` | Change status, delete |
+
+Every request that changes something (all but `GET` and `media/sign`) also returns `revalidated`: whether the live site confirmed the refresh.
 
 Uploaded files are served by Cloudinary, not by this API.
 
@@ -129,6 +133,8 @@ SDK — so moving to S3 means reimplementing `saveFile` and `deleteFile` and
 nothing else.
 
 Uploads go to the upload endpoint for the file's type (`image`, `video` or `raw`), so a file whose content does not match its declared type is refused by Cloudinary.
+
+Videos skip the API: a free Render instance has 512MB of memory, and a video buffered in it could exhaust that. The admin asks `POST /api/admin/media/sign` for a signature, uploads the video from the browser straight to Cloudinary in 20MB chunks, then calls `POST /api/admin/media/confirm`, which looks the video up with Cloudinary's Admin API and stores what Cloudinary reports (URL, size, dimensions), never what the browser claims. The allowed formats (mp4, webm, mov) are part of the signature, so Cloudinary enforces them, and the signature expires after an hour. The multipart endpoint refuses videos.
 
 `deleteFile` needs the file's mime type as well as its key: Cloudinary keeps
 PDFs under the `image` resource type and only video under `video`, and a destroy

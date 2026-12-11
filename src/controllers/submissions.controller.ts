@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { ApiError } from "../lib/ApiError.js";
+import { revalidateSite } from "../lib/revalidate.js";
 import { ContactSubmission } from "../models/ContactSubmission.js";
 
 const query = z.object({
@@ -35,13 +36,14 @@ export async function update(req: Request, res: Response) {
   if (!parsed.success) throw ApiError.badRequest("Invalid status", parsed.error.issues);
   const doc = await ContactSubmission.findByIdAndUpdate(req.params.id, parsed.data, { returnDocument: "after" }).lean();
   if (!doc) throw ApiError.notFound("Submission not found");
-  res.json(doc);
+  // Like every admin change, refreshes the site and says whether it confirmed (`revalidated`).
+  res.json({ ...doc, revalidated: await revalidateSite() });
 }
 
 export async function remove(req: Request, res: Response) {
   const doc = await ContactSubmission.findByIdAndDelete(req.params.id).lean();
   if (!doc) throw ApiError.notFound("Submission not found");
-  res.json({ ok: true });
+  res.json({ ok: true, revalidated: await revalidateSite() });
 }
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
